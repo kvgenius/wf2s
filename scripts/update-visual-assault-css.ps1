@@ -3,7 +3,7 @@
 # Never edit the vendored file by hand.
 param([Parameter(Mandatory)][ValidatePattern('^v\d+\.\d+\.\d+$')][string]$Tag)
 . "$PSScriptRoot\common.ps1"
-$url = "https://raw.githubusercontent.com/gerp93/VisualAssault/$Tag/packages/css/themes.css"
+$url = "https://raw.githubusercontent.com/kvgenius/VisualAssault/$Tag/packages/css/themes.css"
 $css = (Invoke-WebRequest -UseBasicParsing $url).Content
 if ($css -isnot [string]) { $css = [Text.Encoding]::UTF8.GetString($css) }
 $header = "/* Vendored from gerp93/VisualAssault packages/css/themes.css @ $Tag`n" +

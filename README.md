@@ -11,7 +11,7 @@ Licensed under the [AGPL-3.0](LICENSE). Game files are never part of this projec
 You need: a Windows 10 or 11 PC, a Steam account that **owns Wreckfest 2**, about 6 GB of free disk space, and (for friends
 outside your home) access to your router's settings.
 
-1. **Download** the latest `wf2s-setup-<version>.exe` from the [Releases page](https://github.com/gerp93/wf2s/releases) and run it.
+1. **Download** the latest `wf2s-setup-<version>.exe` from the [Releases page](https://github.com/kvgenius/wf2s/releases) and run it.
    Windows may show a blue "Windows protected your PC" box because the installer is not code-signed: click **More info**, then
    **Run anyway**. It installs for your user only (no administrator rights) and adds a **Wreckfest 2 Server** shortcut to the Start Menu.
    (Prefer no installer? `wf2s-<version>.zip` has the same files: extract it and double-click `Start.cmd`.)
@@ -62,7 +62,7 @@ address between customers (CGNAT) and no port forward can work; you would need a
 
 ### Install from git instead of the zip
 ```powershell
-git clone https://github.com/gerp93/wf2s.git ; cd wf2s
+git clone https://github.com/kvgenius/wf2s.git ; cd wf2s
 .\Start.cmd          # or: powershell -ExecutionPolicy Bypass -File scripts\launch.ps1
 ```
 That is the same first-run setup as the zip. To do the steps by hand: `.\scripts\install.ps1 -SteamUser NAME`,
@@ -248,7 +248,7 @@ Things to know:
 - It only listens on `127.0.0.1`, rejects other host names and requires a custom header to save, so other websites
   open in your browser cannot change your settings. The server password is not part of the page's normal data; it is only returned when you click Show on the Password tab (same header check, no cross-site access).
 - Theme: VisualAssault "neon", vendored in `ui/vendor` from a pinned tag. This repo follows the shared conventions in
-  [gerp93/KVG_Standards](https://github.com/gerp93/KVG_Standards).
+  [kvgenius/KVG_Standards](https://github.com/kvgenius/KVG_Standards).
 - **Where the game knowledge comes from** (file formats, which game file each name/list was read from, what was tested on a
   running server, and what is still unknown): [docs/game-data-sources.md](docs/game-data-sources.md). Re-read it from the
   installed game with `.\scripts\game-data-report.ps1`.
