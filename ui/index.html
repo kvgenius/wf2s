@@ -9,21 +9,40 @@
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { background: var(--color-bg); color: var(--color-text); font-family: 'Segoe UI', system-ui, sans-serif; min-height: 100vh; }
+  /* The header and the tabs stay at the top while you scroll, so the server's status, Start/Stop and the tabs are always in reach.
+     --top-h (set by the script) is their height, for the sticky Save bars below them. */
+  .top { position: sticky; top: 0; z-index: 20; background: var(--color-bg); }
   header {
     background: var(--color-top-bar-bg); border-bottom: 2px solid var(--color-accent-red); box-shadow: 0 0 18px var(--color-accent-red);
-    padding: 14px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    padding: 10px 16px; display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap;
   }
+  .hdr-ctl { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   h1 { font-size: 1.25rem; letter-spacing: .08em; text-transform: uppercase; text-shadow: 0 0 10px var(--color-text); }
-  nav { display: flex; flex-wrap: wrap; gap: 4px; padding: 12px 16px 0; max-width: 1200px; margin: 0 auto; border-bottom: 1px solid var(--color-border); }
-  nav button { border-radius: 4px 4px 0 0; box-shadow: none; border-color: var(--color-border); color: var(--color-text-muted); background: var(--color-bg); border-bottom: 0; }
+  h1 .sub { font-size: .8em; }
+  nav { display: flex; gap: 4px; padding: 10px 16px 0; max-width: 1200px; margin: 0 auto; border-bottom: 1px solid var(--color-border);
+        overflow-x: auto; scrollbar-width: thin; }
+  nav button { flex: none; white-space: nowrap; border-radius: 4px 4px 0 0; box-shadow: none; border-color: var(--color-border); color: var(--color-text-muted); background: var(--color-bg); border-bottom: 0; }
   nav button.on { color: var(--color-accent-green); border-color: var(--color-accent-green); box-shadow: 0 -2px 10px var(--color-accent-green); background: var(--color-surface); }
   main { max-width: 1200px; margin: 0 auto; padding: 16px; }
-  .badge { font-size: .8rem; padding: 4px 10px; border: 1px solid; border-radius: 999px; }
+  .badge { font-size: .8rem; padding: 4px 10px; border: 1px solid; border-radius: 999px; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+  .badge::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  .badge.down::before { background: transparent; border: 1px solid currentColor; }
   .badge.up   { color: var(--color-accent-green); border-color: var(--color-accent-green); box-shadow: 0 0 8px var(--color-accent-green); }
   .badge.down { color: var(--color-text-muted); border-color: var(--color-border); }
-  .notice { margin-bottom: 16px; padding: 10px 12px; border: 1px solid var(--color-accent-red); color: var(--color-accent-red); background: var(--color-bg-hover); }
+  .notice { margin-bottom: 16px; padding: 10px 12px; border: 1px solid var(--color-accent-red); color: var(--color-accent-red); background: var(--color-bg-hover);
+            display: flex; gap: 12px; align-items: flex-start; }
+  .notice > .msg { flex: 1; }
   .notice:empty { display: none; }
   .notice.ok { border-color: var(--color-accent-green); color: var(--color-accent-green); }
+  .notice .close { flex: none; padding: 0 8px; box-shadow: none; background: transparent; color: inherit; border-color: currentColor; letter-spacing: 0; }
+  /* A sticky bar for Save: it stays under the header while a long list scrolls. */
+  .toolbar.sticky { position: sticky; top: var(--top-h, 0px); z-index: 10; background: var(--color-bg); padding: 8px 0; margin-top: -8px; }
+  .card .toolbar.sticky, details.card .toolbar.sticky { background: var(--color-surface); }
+  /* Keyboard users can always see where they are. */
+  :focus-visible { outline: 2px solid var(--color-accent-blue); outline-offset: 2px; }
+  input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; }
+  textarea { padding: 6px 8px; font: inherit; background: var(--color-bg); color: var(--color-text); border: 1px solid var(--color-border); border-radius: 4px; }
+  textarea:focus { outline: none; border-color: var(--color-accent-blue); box-shadow: 0 0 8px var(--color-accent-blue); }
   .info { margin-bottom: 12px; padding: 8px 12px; border: 1px dashed var(--color-accent-blue); color: var(--color-accent-blue); font-size: .85rem; }
   .info:empty { display: none; }
   section.card, details.card { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 6px; padding: 14px 16px; margin-bottom: 16px; }
@@ -111,31 +130,90 @@
   .logrow .via { font-size: .75rem; color: var(--color-text-muted); }
   @media (max-width: 700px) { .logrow { grid-template-columns: 1fr; } }
   pre.code { background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 4px; padding: 8px 10px; overflow-x: auto; font-size: .8rem; margin: 8px 0; }
+  /* label | value rows on the Network & version tab */
+  .factrow { display: grid; grid-template-columns: 200px 1fr; gap: 4px 12px; padding: 6px 0; border-top: 1px solid var(--color-border); }
+  .factrow > * { min-width: 0; overflow-wrap: anywhere; }
+  .steamform { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .steamform input { width: 260px; max-width: 100%; }
+
+  /* Wide screens: the Global defaults cards sit side by side instead of one narrow column with empty space beside it. */
+  @media (min-width: 1100px) {
+    #groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 0 16px; align-items: start; }
+    .row { max-width: none; }
+  }
+
+  /* Phones and small tablets */
+  @media (max-width: 760px) {
+    header { padding: 8px 12px; }
+    h1 { font-size: 1rem; letter-spacing: .05em; }
+    h1 .sub { display: none; }
+    #instance { display: none; }
+    nav { padding: 8px 12px 0; }
+    nav button { padding: 8px 12px; }
+    main { padding: 12px; }
+    section.card, details.card { padding: 12px; }
+    .factrow { grid-template-columns: 1fr; gap: 2px; }
+    .factrow > :first-child { font-size: .8rem; }
+    .vals .fact { grid-template-columns: 1fr auto; }
+    .vals .fact > :first-child { grid-column: 1 / -1; }
+    .step { grid-template-columns: 1fr; gap: 6px; }
+    .more { grid-template-columns: 1fr; }
+    .cars .car { grid-template-columns: 1fr auto; }
+    .cars .car > :nth-child(2) { grid-column: 1; }
+  }
+  /* Phones and tablets: the 9-column event table would need sideways scrolling, so */
+  @media (max-width: 1000px) {
+    /* the event table becomes one card per event: track and order on top, then the settings in a labelled grid. */
+    .scroll.loop { overflow-x: visible; }
+    .etable.loop { min-width: 0; }
+    .etable.loop .erow.head { display: none; }
+    .etable.loop .erow { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; padding: 12px 0;
+      grid-template-areas: "n track track track ctl ctl" "mode mode mode weather weather weather" "laps laps min min bots bots" "dmg dmg dmg dmg dmg dmg"; }
+    .etable.loop .c-n { grid-area: n; } .etable.loop .c-track { grid-area: track; } .etable.loop .c-ctl { grid-area: ctl; }
+    .etable.loop .c-mode { grid-area: mode; } .etable.loop .c-weather { grid-area: weather; } .etable.loop .c-laps { grid-area: laps; }
+    .etable.loop .c-min { grid-area: min; } .etable.loop .c-bots { grid-area: bots; } .etable.loop .c-dmg { grid-area: dmg; }
+    .etable.loop .erow .more { grid-column: 1 / -1; }
+    .etable.loop [data-label]::before { content: attr(data-label); display: block; font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; color: var(--color-text-muted); margin-bottom: 2px; }
+    .etable.loop .erow.off > .c-n ~ :not(.c-track):not(.c-ctl):not(.more) { display: none; }   /* switched-off events stay one line */
+  }
+  @media (min-width: 761px) and (max-width: 1000px) {   /* tablets: one row of settings per card */
+    .etable.loop .erow { grid-template-columns: 70px 2fr 2fr 1fr 1fr 1fr 2fr auto;
+      grid-template-areas: "n track track track track track track ctl" "mode mode weather laps min bots dmg dmg"; }
+  }
+  /* Touch screens: controls big enough to hit with a thumb. */
+  @media (pointer: coarse) {
+    button, select, input[type=text], input[type=number], input[type=password], textarea { min-height: 44px; }
+    button.small, button.pill, button.mini, .erow .ctl button { min-width: 44px; }
+    input[type=checkbox] { width: 24px; height: 24px; }
+    .flags label.flag { min-height: 44px; }
+  }
   [hidden] { display: none !important; }
 </style>
 </head>
 <body class="neon-theme">
+<div class="top" id="top">
 <header>
-  <h1>Wreckfest 2 &middot; Server Settings</h1>
-  <span style="display:flex; gap:10px; align-items:center; flex-wrap:wrap">
+  <h1>Wreckfest 2 <span class="sub">&middot; Server Settings</span></h1>
+  <div class="hdr-ctl">
     <span class="muted" id="who" hidden></span>
     <span class="muted" id="instance" title="The server instance (instances/<name>) this page edits"></span>
-    <button id="apply" class="small" disabled title="Push your saved changes to the running server">Apply now</button>
+    <span id="status" class="badge down" role="status" aria-live="polite">checking&hellip;</span>
+    <button id="apply" class="small" hidden title="Push your saved changes to the running server">Apply now</button>
     <button id="srv" class="small" disabled title="Start or stop this instance's server">Start server</button>
-    <span id="status" class="badge down">checking&hellip;</span>
-  </span>
+  </div>
 </header>
-<nav id="tabs">
-  <button data-tab="global" class="on">Global defaults</button>
-  <button data-tab="rotation">Rotation</button>
-  <button data-tab="cups">Cups</button>
-  <button data-tab="password">Password</button>
-  <button data-tab="network">Network &amp; version</button>
-  <button data-tab="remote">Remote access</button>
-  <button data-tab="activity">Activity</button>
+<nav id="tabs" role="tablist" aria-label="Settings sections">
+  <button data-tab="global" class="on" role="tab" id="tabbtn-global" aria-controls="tab-global" aria-selected="true">Global defaults</button>
+  <button data-tab="rotation" role="tab" id="tabbtn-rotation" aria-controls="tab-rotation" aria-selected="false" tabindex="-1">Rotation</button>
+  <button data-tab="cups" role="tab" id="tabbtn-cups" aria-controls="tab-cups" aria-selected="false" tabindex="-1">Cups</button>
+  <button data-tab="password" role="tab" id="tabbtn-password" aria-controls="tab-password" aria-selected="false" tabindex="-1">Password</button>
+  <button data-tab="network" role="tab" id="tabbtn-network" aria-controls="tab-network" aria-selected="false" tabindex="-1">Network &amp; version</button>
+  <button data-tab="remote" role="tab" id="tabbtn-remote" aria-controls="tab-remote" aria-selected="false" tabindex="-1">Remote access</button>
+  <button data-tab="activity" role="tab" id="tabbtn-activity" aria-controls="tab-activity" aria-selected="false" tabindex="-1">Activity</button>
 </nav>
+</div>
 <main>
-  <div id="notice" class="notice"></div>
+  <div id="notice" class="notice" role="status" aria-live="polite"></div>
   <div id="build-banner" class="info"></div>
   <div id="app-banner" class="info" style="border-style:solid; border-color:var(--color-accent-green); color:var(--color-accent-green)"></div>
   <div id="update-banner" class="info" style="border-style:solid; border-color:var(--color-accent-green); color:var(--color-accent-green)"></div>
@@ -152,13 +230,19 @@
   </div>
 
   <div id="tab-global">
-    <div class="toolbar"><button class="gsave" disabled>Save</button></div>
-    <p class="muted" style="margin-bottom:16px">
-      Tick a setting to make it the <b>default</b> for every event in the main rotation and in your own cups. A field that follows a default
-      shows <b>Global</b> (or <b>Cup</b>) on the Rotation and Cups tabs; click it there to <b>override it for just that event</b>, and
-      use the ↩ next to it to follow the default again. A cup's own settings win over Global for that cup. Unticked settings leave each
-      event's own value alone. Changes apply the next time the server starts, or use “Apply now” (top right) on a running server.
+    <div class="toolbar sticky"><button class="gsave" disabled>Save</button><span class="muted gsave-state"></span></div>
+    <p class="muted" style="margin-bottom:6px">
+      Tick a setting to make it the <b>default</b> for every event in the main rotation and in your own cups. Unticked settings leave
+      each event's own value alone.
     </p>
+    <details class="muted" style="margin-bottom:16px">
+      <summary style="font-weight:600; color:var(--color-accent-blue)">How defaults, overrides and cups fit together</summary>
+      <p style="margin-top:6px">
+        A field that follows a default shows <b>Global</b> (or <b>Cup</b>) on the Rotation and Cups tabs; click it there to <b>override it
+        for just that event</b>, and use the ↩ next to it to follow the default again. A cup's own settings win over Global for that cup.
+        Changes apply the next time the server starts, or use “Apply now” (top right, shown while the server runs) on a running server.
+      </p>
+    </details>
     <div id="groups"></div>
     <div class="toolbar"><button class="gsave" disabled>Save</button></div>
   </div>
@@ -174,7 +258,8 @@
         <span class="muted" id="pwtimer"></span>
       </div>
       <form id="pwform" autocomplete="off" class="toolbar" style="margin-bottom:0">
-        <input type="password" id="pw" placeholder="New password" maxlength="64" autocomplete="new-password" style="flex:1; min-width:240px; max-width:none; width:auto">
+        <label for="pw" class="muted" style="position:absolute; left:-9999px">New password</label>
+        <input type="password" id="pw" placeholder="New password" maxlength="64" autocomplete="new-password" style="flex:1; min-width:min(240px, 100%); max-width:none; width:auto">
         <button type="submit" id="pwsave" disabled>Set password</button>
       </form>
       <p class="muted" style="margin-top:8px">Players need it to join. It is stored on this PC only (in <code>password.local</code>, never in git) and stays hidden until you click Show, which hides it again after 15 seconds. Applies the next time the server starts.</p>
@@ -203,13 +288,15 @@
     </section>
     <section class="card">
       <h2>1. Who may come in</h2>
+      <label for="rem-logins" class="muted" style="display:block; margin-bottom:4px">Tailscale logins, one per line</label>
       <textarea id="rem-logins" rows="4" placeholder="one Tailscale login per line, like name@github or name@gmail.com" spellcheck="false" autocomplete="off" style="width:100%; max-width:none; font-family:inherit"></textarea>
       <p class="muted" style="margin-top:8px">Copy each login exactly as Tailscale shows it (a GitHub account is <code>name@github</code>, with no <code>.com</code>). If a login is turned away, the error on their screen names it. An empty list means nobody. Anyone listed can do everything on this page except what is marked as this PC only: start and stop the server, change its settings and its password.</p>
     </section>
     <section class="card">
       <h2>2. This PC's name and the switch</h2>
       <div class="toolbar">
-        <input type="text" id="rem-host" placeholder="this-pc" maxlength="253" style="flex:1; min-width:200px; max-width:none; width:auto">
+        <label for="rem-host" class="muted">Machine name</label>
+        <input type="text" id="rem-host" placeholder="this-pc" maxlength="253" style="flex:1; min-width:min(200px, 100%); max-width:none; width:auto">
         <button type="button" class="small" id="rem-detect">Detect from Tailscale</button>
         <label class="muted" for="rem-sport">Tailscale port</label>
         <input type="number" id="rem-sport" min="1" max="65535" style="width:90px">
@@ -324,7 +411,18 @@ async function api(path, opts) {
   return data;
 }
 const send = (method, path, body) => api(path, { method, headers: { 'Content-Type': 'application/json', 'X-WF-UI': '1' }, body: JSON.stringify(body) });
-function notice(text, ok) { const n = $('notice'); n.textContent = text; n.className = 'notice' + (ok ? ' ok' : ''); if (text) window.scrollTo({ top: 0 }); }
+// The message bar under the tabs: green for done, pink for a problem. It stays until the next message or until closed with ✕.
+function notice(text, ok) {
+  const n = $('notice');
+  n.className = 'notice' + (ok ? ' ok' : '');
+  n.replaceChildren(...(text ? [el('div', { class: 'msg', text }),
+    el('button', { type: 'button', class: 'small close', text: '✕', title: 'Close this message', 'aria-label': 'Close this message', onclick: () => n.replaceChildren() })] : []));
+  if (text && n.getBoundingClientRect().top < ($('top').offsetHeight || 0)) window.scrollTo({ top: 0 });
+}
+// The header and tabs stick to the top; Save bars stick just below them.
+const syncTopHeight = () => document.documentElement.style.setProperty('--top-h', $('top').offsetHeight + 'px');
+if (window.ResizeObserver) new ResizeObserver(syncTopHeight).observe($('top')); else window.addEventListener('resize', syncTopHeight);
+syncTopHeight();
 
 // ---- dirty tracking ----
 let CH = {};   // drop-down values from /api/choices
@@ -351,6 +449,7 @@ function setDirty(name, btns, on) {
 let SERVER_RUNNING = false, APPLYING = false;
 function refreshApply() {
   const b = $('apply'); if (!b) return;
+  b.hidden = !SERVER_RUNNING;   // only means something while the server runs
   b.disabled = !SERVER_RUNNING || dirty.size > 0 || APPLYING;
   b.title = !SERVER_RUNNING ? 'The server is not running. Saved changes are used the next time it starts.'
           : dirty.size > 0 ? 'Save your changes first, then apply them.'
@@ -524,7 +623,7 @@ async function loopEditor(id, mount) {
     catch (e) { notice('Not saved: ' + e.message); save.disabled = false; }
   } });
   const count = el('span', { class: 'muted' });
-  const rows = el('div', { class: 'etable' });
+  const rows = el('div', { class: 'etable loop' });
   const enabledCount = () => events.filter(e => e.disabled !== true).length;
   const label = () => enabledCount() + ' of ' + events.length + ' events enabled'
     + (enabledCount() === 0 ? ' – turn on at least one to save' : dirty.has(dirtyName) ? ' (unsaved changes)' : '');
@@ -588,35 +687,42 @@ async function loopEditor(id, mount) {
         labeled('Car restriction', carEditor(ev['car restriction'], touch), 'wide'));
       syncDelay();
       const move = d => () => { const j = idx + d; if (j < 0 || j >= events.length) return; [events[idx], events[j]] = [events[j], events[idx]]; touch(); draw(); };
-      const on = el('input', { type: 'checkbox', checked: ev.disabled !== true, title: 'Enabled: untick to skip this event without deleting it' });
+      const trackName = TRACK_NAMES[l['level id']] || l['level id'];
+      const on = el('input', { type: 'checkbox', checked: ev.disabled !== true, title: 'Enabled: untick to skip this event without deleting it',
+        'aria-label': 'Include ' + trackName });
+      // A cell of the table. On a phone the header row is hidden and each cell shows its own label (data-label) instead.
+      const cell = (cls, lbl, content) => el('div', { class: cls, 'data-label': lbl }, content);
+      const moreBtn = el('button', { class: 'small', type: 'button', text: '⋯', title: 'More settings', 'aria-label': 'More settings for ' + trackName, 'aria-expanded': 'false',
+        onclick: () => { more.hidden = !more.hidden; moreBtn.setAttribute('aria-expanded', String(!more.hidden)); } });
       on.addEventListener('change', () => {
         if (on.checked) delete ev.disabled; else ev.disabled = true;
         touch(); draw();
       });
       rows.append(el('div', { class: 'erow' + (ev.disabled === true ? ' off' : '') },
-        el('div', { class: 'n' }, on, el('span', { text: String(idx + 1) })),
-        el('div', { class: 'track', title: known.has(l['level id']) ? 'Track (fixed)' : 'This track is not in the game\'s track list' },
-          el('div', { text: (TRACK_NAMES[l['level id']] || l['level id']) + (known.has(l['level id']) ? '' : ' ⚠') }),
+        el('div', { class: 'n c-n' }, on, el('span', { text: String(idx + 1) })),
+        el('div', { class: 'track c-track', title: known.has(l['level id']) ? 'Track (fixed)' : 'This track is not in the game\'s track list' },
+          el('div', { text: trackName + (known.has(l['level id']) ? '' : ' ⚠') }),
           TRACK_NAMES[l['level id']] ? el('small', { text: l['level id'] }) : null),
-        choice(l, 'game mode id', CH.modes, touch, { labels: MODE_LABELS, fixed: true }),
-        choice(l, 'weather path', weatherFor(l['level id']), touch, { empty: '(none)', labels: WEATHER_LABELS, fixed: true }),
-        ov('laps', () => bound(r, 'laps', { int: 1, min: 0, max: 99, title: 'Laps' }, touch)),
-        ov('time limit', () => bound(r, 'time limit', { int: 1, min: 0, max: 600, title: 'Time limit (minutes)' }, touch)),
-        ov('bot count', () => bound(ev, 'bot count', { int: 1, min: 0, max: 24, title: 'Bots' }, touch)),
-        ov('vehicle damage id', () => choice(r, 'vehicle damage id', CH.damage, touch, { empty: '(game default)', labels: DAMAGE_LABELS, fixed: true })),
-        el('div', { class: 'ctl' },
-          el('button', { class: 'small', text: '⋯', title: 'More settings', onclick: () => { more.hidden = !more.hidden; } }),
-          el('button', { class: 'small', text: '▲', title: 'Move up', onclick: move(-1) }),
-          el('button', { class: 'small', text: '▼', title: 'Move down', onclick: move(1) })),
+        cell('c-mode', 'Mode', choice(l, 'game mode id', CH.modes, touch, { labels: MODE_LABELS, fixed: true })),
+        cell('c-weather', 'Weather', choice(l, 'weather path', weatherFor(l['level id']), touch, { empty: '(none)', labels: WEATHER_LABELS, fixed: true })),
+        cell('c-laps', 'Laps', ov('laps', () => bound(r, 'laps', { int: 1, min: 0, max: 99, title: 'Laps' }, touch))),
+        cell('c-min', 'Minutes', ov('time limit', () => bound(r, 'time limit', { int: 1, min: 0, max: 600, title: 'Time limit (minutes)' }, touch))),
+        cell('c-bots', 'Bots', ov('bot count', () => bound(ev, 'bot count', { int: 1, min: 0, max: 24, title: 'Bots' }, touch))),
+        cell('c-dmg', 'Damage', ov('vehicle damage id', () => choice(r, 'vehicle damage id', CH.damage, touch, { empty: '(game default)', labels: DAMAGE_LABELS, fixed: true }))),
+        el('div', { class: 'ctl c-ctl' },
+          moreBtn,
+          el('button', { class: 'small', type: 'button', text: '▲', title: 'Move up', 'aria-label': 'Move ' + trackName + ' up', disabled: idx === 0, onclick: move(-1) }),
+          el('button', { class: 'small', type: 'button', text: '▼', title: 'Move down', 'aria-label': 'Move ' + trackName + ' down', disabled: idx === events.length - 1, onclick: move(1) })),
         more));
     });
   };
   mount.replaceChildren(
-    el('div', { class: 'toolbar' }, save, count,
+    el('div', { class: 'toolbar sticky' }, save, count),
+    el('div', { class: 'toolbar' },
       el('button', { class: 'small', type: 'button', text: 'Select all', title: 'Switch every track on', onclick: () => setAll(true) }),
       el('button', { class: 'small', type: 'button', text: 'Select none', title: 'Switch every track off, then tick the ones you want', onclick: () => setAll(false) }),
-      el('span', { class: 'muted grow', text: 'Every track is listed. Tick “On” to include one. ▲▼ set the order. ⋯ shows more settings per track.' })),
-    el('div', { class: 'scroll' }, rows));
+      el('span', { class: 'muted grow', text: 'Every track is listed. Tick the box to include one. ▲▼ set the order. ⋯ shows more settings per track.' })),
+    el('div', { class: 'scroll loop' }, rows));
   editors.set(id, draw);   // so a Global overrides save can redraw this table without losing unsaved edits
   draw();
 }
@@ -760,8 +866,8 @@ async function cupsTab() {
     });
     if (!cups.length) list.append(el('p', { class: 'muted', text: 'No cups yet.' }));
   };
-  mount.replaceChildren(el('div', { class: 'toolbar' }, save,
-    el('button', { text: '+ Add cup', onclick: async () => {
+  mount.replaceChildren(el('div', { class: 'toolbar sticky' }, save,
+    el('button', { type: 'button', text: '+ Add cup', onclick: async () => {
       try {
         const r = await send('POST', '/api/cup-loop', { name: 'New Cup' });
         const base = cups.length ? structuredClone(cups[cups.length - 1]) : { 'race settings': [{ 'point distribution': '30;27;25;20;19;18;17;16;15;14;13;12;11;10;9;8;7;6;5;4;3;2;1;0', flags: '', 'start order': 'random', 'points for best lap time': 0, 'points for highest score': 0, 'last race multiplier': 1 }], icon: '', 'car restriction': [] };
@@ -850,7 +956,12 @@ function collectOverrides() {
   }
   return overrides;
 }
-function globalChanged() { syncResetDelay(); setDirty('global', GSAVE, JSON.stringify(collectOverrides()) !== savedSnap); }
+function globalChanged() {
+  syncResetDelay();
+  const changed = JSON.stringify(collectOverrides()) !== savedSnap;
+  setDirty('global', GSAVE, changed);
+  document.querySelectorAll('.gsave-state').forEach(s => { s.textContent = changed ? 'Unsaved changes' : ''; });
+}
 GSAVE.forEach(b => b.addEventListener('click', async () => {
   const overrides = collectOverrides();
   GSAVE.forEach(x => { x.disabled = true; });
@@ -912,8 +1023,7 @@ function showOverrideInfo(overrides) {
 }
 
 // ---- network help and game version ----
-const factRow = (label, value) => el('div', { style: 'display:grid; grid-template-columns: 200px 1fr; gap: 4px 12px; padding: 4px 0; border-top: 1px solid var(--color-border)' },
-  el('div', { class: 'muted', text: label }), el('div', {}, value));
+const factRow = (label, value) => el('div', { class: 'factrow' }, el('div', { class: 'muted', text: label }), el('div', {}, value));
 // One row of "what to type into the router": label, the value (large, copyable) and an optional hint.
 function valRow(label, value, hint, copy) {
   const v = value ? el('div', {}, el('div', { class: 'val', text: value }), hint ? el('div', { class: 'muted', text: hint }) : null) : el('div', { class: 'muted', text: 'could not be read' });
@@ -942,8 +1052,9 @@ function showBuild(b) {
     factRow('This config app is tested up to', tested ? el('b', { text: tested }) : el('span', { class: 'muted', text: 'unknown' })),
     factRow('Installed game version', b.gameVersion ? el('span', { text: b.gameVersion }) : el('span', { class: 'muted', text: b.installed ? 'shown once the server has run (players see it in the game’s window title)' : 'not installed' })),
     factRow('Installed server build', b.installed ? el('span', { text: b.installed }) : okText('not installed', false)),
-    factRow('Steam account name', el('form', { id: 'steamform', autocomplete: 'off', style: 'display:flex; gap:8px; align-items:center; flex-wrap:wrap' },
-      el('input', { type: 'text', id: 'steamuser', value: b.steamUser || '', placeholder: 'your Steam sign-in name', maxLength: 64, style: 'width:260px' }),
+    factRow('Steam account name', el('form', { id: 'steamform', class: 'steamform', autocomplete: 'off' },
+      el('input', { type: 'text', id: 'steamuser', value: b.steamUser || '', placeholder: 'your Steam sign-in name', maxLength: 64, 'aria-label': 'Steam account name',
+        autocapitalize: 'off', spellcheck: false }),
       el('button', { type: 'submit', class: 'small', text: 'Save' }),
       el('span', { class: 'muted', text: 'Only the name, never your password. Steam asks for that itself during the update.' }))));
   $('steamform').addEventListener('submit', async e => {
@@ -1212,8 +1323,13 @@ $('rem-serve-off').addEventListener('click', () => setServe(false));
 
 // ---- tabs / startup ----
 const TABS = ['rotation', 'cups', 'global', 'password', 'network', 'remote', 'activity'];
+TABS.forEach(t => { const p = $('tab-' + t); p.setAttribute('role', 'tabpanel'); p.setAttribute('aria-labelledby', 'tabbtn-' + t); });
 function show(tab) {
-  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  document.querySelectorAll('#tabs button').forEach(b => {
+    const on = b.dataset.tab === tab;
+    b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1;
+    if (on) b.scrollIntoView({ block: 'nearest', inline: 'nearest' });   // on a phone the tab row scrolls sideways
+  });
   for (const t of TABS) $('tab-' + t).hidden = t !== tab;
   if (tab === 'remote') loadRemote();
   if (tab === 'activity') loadActivity();
@@ -1222,6 +1338,20 @@ function show(tab) {
   try { history.replaceState(null, '', '#' + tab); } catch { /* ignore */ }
 }
 $('tabs').addEventListener('click', e => { if (e.target.dataset.tab) show(e.target.dataset.tab); });
+// Arrow keys, Home and End move between tabs (the usual keyboard pattern for tabs).
+$('tabs').addEventListener('keydown', e => {
+  const btns = [...document.querySelectorAll('#tabs button')].filter(b => !b.hidden);
+  const i = btns.indexOf(document.activeElement); if (i < 0) return;
+  const j = e.key === 'ArrowRight' ? (i + 1) % btns.length : e.key === 'ArrowLeft' ? (i - 1 + btns.length) % btns.length
+          : e.key === 'Home' ? 0 : e.key === 'End' ? btns.length - 1 : -1;
+  if (j < 0) return;
+  e.preventDefault(); show(btns[j].dataset.tab); btns[j].focus();
+});
+// A link or bookmark to #network (and so on) opens that tab, also when the page is already open.
+window.addEventListener('hashchange', () => {
+  const t = location.hash.slice(1);
+  if (TABS.includes(t) && !(REMOTE_VIEWER && t === 'remote') && $('tab-' + t).hidden) show(t);
+});
 
 function setStatus(running) {
   SERVER_RUNNING = !!running; SERVER_KNOWN = true; refreshApply(); refreshSrv();
