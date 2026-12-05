@@ -2,7 +2,7 @@
 # Local settings page for a server instance. Serves ./ui on http://127.0.0.1:<Port> (this PC only, no login) and
 # reads/writes instances\<Instance>\settings.json. Changes apply the next time start.ps1 launches the server.
 # With remote access switched on (instances\<Instance>\remote.json, see remote.ps1) it also serves the same page on a second
-# loopback-only port, behind a password, for Tailscale Serve to forward to.
+# loopback-only port, for Tailscale Serve to forward to. Only Tailscale logins on your allowed list get in.
 # -LocalServer makes the page's Start button launch the game's local-only mode (--local-server). It is for testing.
 param([string]$Instance = 'main', [int]$Port = 30180, [switch]$LocalServer, [switch]$OpenBrowser)
 . "$PSScriptRoot\common.ps1"
@@ -22,8 +22,9 @@ $script:Viewer = @{ remote = $false; name = 'This PC' }   # who the request bein
 $script:LastStatus = 0
 $script:LogDetail = ''
 $script:RemoteListener = $null; $script:RemoteListenerPort = 0; $script:PendingRemote = $null; $script:RemoteError = ''
-# Only the always-local listener (this PC) may use these; the remote listener answers 403.
-$hostOnly = @('/api/remote', '/api/remote/password', '/api/remote/serve', '/api/app/update', '/api/server/update', '/api/steam-user')
+# Only the always-local listener (this PC) may use these; the remote listener answers 403. Every /api/remote* route MUST be here, so
+# an allowed login can never widen its own access (scripts\test.ps1 checks this).
+$hostOnly = @('/api/remote', '/api/remote/serve', '/api/app/update', '/api/server/update', '/api/steam-user')
 
 function Send($ctx, [int]$Status, [string]$Type, [byte[]]$Bytes) {
     $script:LastStatus = $Status
@@ -143,21 +144,15 @@ function Route($ctx) {
         return SendJson $ctx 200 @{ saved = $true }
     }
     if ($req.HttpMethod -eq 'PUT' -and $path -eq '/api/remote') {
-        # Switch remote access on or off and set the Tailscale name(s) it answers to.
+        # Switch remote access on or off, and set the allowed logins, the machine name(s) and the Tailscale port. Only ever reached
+        # from this PC: the remote listener answers 403 for it.
         try {
             $b = Read-Body $req
             $hosts = if ($null -ne $b.hosts) { $b.hosts } else { $script:Remote.hosts }
-            $enabled = [bool]$b.enabled
-            if ($enabled -and -not (Test-WfRemotePasswordSet $save)) { throw 'Set the remote password first.' }
-            $script:Remote = Set-WfRemoteConfig $save $enabled $hosts $script:Remote.port $script:Remote.servePort $Port
+            $logins = if ($null -ne $b.allowedLogins) { $b.allowedLogins } else { $script:Remote.allowedLogins }
+            $sp = if ($null -ne $b.servePort) { [int]$b.servePort } else { [int]$script:Remote.servePort }
+            $script:Remote = Set-WfRemoteConfig $save ([bool]$b.enabled) $hosts $logins $script:Remote.port $sp $Port
         } catch { return SendJson $ctx 400 @{ error = $_.Exception.Message } }
-        Sync-RemoteListener
-        return SendJson $ctx 200 (Get-RemoteState)
-    }
-    if ($req.HttpMethod -eq 'PUT' -and $path -eq '/api/remote/password') {
-        # The new value is never logged or echoed back. Everyone signed in with the old one is signed out.
-        try { Set-WfRemotePassword $save (Read-Body $req).password }
-        catch { return SendJson $ctx 400 @{ error = $_.Exception.Message } }
         Sync-RemoteListener
         return SendJson $ctx 200 (Get-RemoteState)
     }
@@ -165,7 +160,7 @@ function Route($ctx) {
         # Runs `tailscale serve` to forward the Tailscale name to the remote listener (or removes that forwarding).
         try {
             $on = [bool](Read-Body $req).on
-            if ($on -and -not $script:RemoteListener) { throw 'Switch remote access on first (it needs a password).' }
+            if ($on -and -not $script:RemoteListener) { throw 'Switch remote access on first (it needs at least one allowed login).' }
             $null = Set-WfServe $on $script:Remote
         } catch { return SendJson $ctx 400 @{ error = $_.Exception.Message } }
         return SendJson $ctx 200 (Get-RemoteState)
@@ -241,7 +236,6 @@ function Get-RemoteState {
     $cfg = $script:Remote
     [ordered]@{
         config      = $cfg
-        passwordSet = (Test-WfRemotePasswordSet $save)
         listening   = [bool]$script:RemoteListener
         listenError = $script:RemoteError
         tailscale   = (Get-WfTailscaleInfo)
@@ -250,14 +244,13 @@ function Get-RemoteState {
     }
 }
 
-# Opens or closes the password-protected listener to match remote.json. Never opens without a password. Loopback only.
+# Opens or closes the remote listener to match remote.json. Never opens with an empty allowed list. Loopback only.
 function Sync-RemoteListener {
-    $want = $script:Remote.enabled -and (Test-WfRemotePasswordSet $save)
+    $want = $script:Remote.enabled -and @($script:Remote.allowedLogins).Count -gt 0
     if ($script:RemoteListener -and (-not $want -or $script:RemoteListenerPort -ne $script:Remote.port)) {
         $script:PendingRemote = $null
         try { $script:RemoteListener.Stop(); $script:RemoteListener.Close() } catch { }
         $script:RemoteListener = $null
-        Clear-WfSessions
     }
     $script:RemoteError = ''
     if ($want -and -not $script:RemoteListener) {
@@ -267,10 +260,10 @@ function Sync-RemoteListener {
             $l.Start()
             $script:RemoteListener = $l; $script:RemoteListenerPort = $script:Remote.port
             $script:PendingRemote = $l.GetContextAsync()
-            Write-Host "Remote access: password-protected page on http://127.0.0.1:$($script:Remote.port)/ (for Tailscale Serve; not reachable from the network by itself)"
+            Write-Host "Remote access: page for allowed Tailscale logins on http://127.0.0.1:$($script:Remote.port)/ (for Tailscale Serve; not reachable from the network by itself)"
         } catch { $script:RemoteError = "Could not listen on port $($script:Remote.port): $($_.Exception.Message)"; Write-Warning $script:RemoteError }
     } elseif ($script:Remote.enabled -and -not $want) {
-        $script:RemoteError = 'Remote access is on but no password is set, so it stays closed.'
+        $script:RemoteError = 'Remote access is on but no Tailscale login is allowed, so it stays closed.'
     }
 }
 
@@ -278,67 +271,25 @@ function Write-Log([string]$Who, [string]$Action, [string]$Via = '') {
     try { Add-WfActivity $save $Who $Action $Via } catch { }   # a log problem must never break the request
 }
 
-# Sign in: name + the shared password. Wrong passwords are counted and, after five, everyone waits (see Get-WfLoginLockSeconds).
-function Invoke-Login($ctx, [string]$Via) {
-    $req = $ctx.Request
-    if ($req.Headers['X-WF-UI'] -ne '1') { return SendJson $ctx 403 @{ error = 'Missing header.' } }
-    if ($req.ContentLength64 -gt 4096) { return SendJson $ctx 413 @{ error = 'Too large.' } }
-    $lock = Get-WfLoginLockSeconds
-    if ($lock -gt 0) {
-        $ctx.Response.Headers['Retry-After'] = [string]$lock
-        return SendJson $ctx 429 @{ error = "Too many wrong passwords. Try again in $([Math]::Ceiling($lock / 60)) minute(s)." }
-    }
-    try { $b = Read-Body $req } catch { return SendJson $ctx 400 @{ error = 'Bad request.' } }
-    $name = ConvertTo-WfPersonName $b.name
-    if (-not $name) { return SendJson $ctx 400 @{ error = 'Type your name (letters, digits, spaces, . _ -, up to 32 characters).' } }
-    if (-not (Test-WfRemotePassword $save $b.password)) {
-        Add-WfLoginFailure
-        Write-Log "$name (remote)" 'Wrong password at sign-in' $Via
-        return SendJson $ctx 401 @{ error = 'Wrong password.' }
-    }
-    Clear-WfLoginFailures
-    $token = New-WfSession $name
-    $secure = if ($req.Headers['X-Forwarded-Proto'] -eq 'https') { '; Secure' } else { '' }
-    $ctx.Response.AppendHeader('Set-Cookie', "wf_session=$token; Path=/; HttpOnly; SameSite=Strict; Max-Age=$($script:WfSessionHours * 3600)$secure")
-    Write-Log "$name (remote)" 'Signed in' $Via
-    SendJson $ctx 200 @{ name = $name }
-}
-
-# Every request lands here. Who is asking decides what happens next: this PC (no login) or the remote listener (login required).
+# Every request lands here. Who is asking decides what happens next: this PC (no login) or the remote listener (allowed Tailscale login).
 function Handle($ctx, [bool]$IsRemote) {
     $req  = $ctx.Request
     $path = $req.Url.AbsolutePath
     $script:LastStatus = 0; $script:LogDetail = ''
-    $who = 'This PC'; $via = ''
+    $who = 'This PC'
 
     if (-not $IsRemote) {
         # Refuse anything not addressed to this machine by name (blocks DNS rebinding from other sites).
         if ($req.Headers['Host'] -notin @("127.0.0.1:$Port", "localhost:$Port")) { return SendJson $ctx 403 @{ error = 'Bad host.' } }
         $script:Viewer = @{ remote = $false; name = 'This PC' }
     } else {
-        if (-not (Test-WfRemoteHostHeader $req.Headers['Host'] $script:Remote)) { return SendJson $ctx 403 @{ error = 'Bad host.' } }
-        # Tailscale Serve adds the visitor's Tailscale login. It is only written to the log as extra information, never trusted.
-        $via = ("$($req.Headers['Tailscale-User-Login'])" -replace '[^\x20-\x7e]', '')
-        if ($via.Length -gt 100) { $via = $via.Substring(0, 100) }
-
-        if ($req.HttpMethod -eq 'GET' -and $path -eq '/vendor/visual-assault-themes.css') { return Route $ctx }   # the sign-in page needs the theme
-        if ($req.HttpMethod -eq 'POST' -and $path -eq '/api/login') { return Invoke-Login $ctx $via }
-        $cookie = $req.Cookies['wf_session']
-        $session = if ($cookie) { Get-WfSession $cookie.Value } else { $null }
-        if (-not $session) {
-            if ($req.HttpMethod -eq 'GET' -and $path -eq '/') { return Send $ctx 200 'text/html; charset=utf-8' ([IO.File]::ReadAllBytes((Join-Path $uiDir 'login.html'))) }
-            return SendJson $ctx 401 @{ error = 'Sign in first.' }
-        }
-        if ($req.HttpMethod -eq 'POST' -and $path -eq '/api/logout') {
-            if ($req.Headers['X-WF-UI'] -ne '1') { return SendJson $ctx 403 @{ error = 'Missing header.' } }
-            Remove-WfSession $cookie.Value
-            $ctx.Response.AppendHeader('Set-Cookie', 'wf_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0')
-            Write-Log "$($session.name) (remote)" 'Signed out' $via
-            return SendJson $ctx 200 @{ signedOut = $true }
-        }
+        # The guard comes first, for every request, reads included. A request on this listener is judged only by the Tailscale rules
+        # (login on the list, Host is this PC's Tailscale name, Origin is this page); the loopback rules never apply to it.
+        $g = Test-WfRemoteRequest $req.Headers['Host'] $req.Headers['Tailscale-User-Login'] $req.Headers['Origin'] $script:Remote
+        if (-not $g.ok) { return SendJson $ctx 403 @{ error = $g.error } }
         if ($path -in $hostOnly) { return SendJson $ctx 403 @{ error = 'That can only be done on the PC that runs the server.' } }
-        $who = "$($session.name) (remote)"
-        $script:Viewer = @{ remote = $true; name = $session.name }
+        $who = "$($g.login) (remote)"
+        $script:Viewer = @{ remote = $true; name = $g.login }
     }
 
     $id = if ($req.QueryString) { [string]$req.QueryString['id'] } else { '' }   # read now: the request can't be asked after it was answered
@@ -346,7 +297,7 @@ function Handle($ctx, [bool]$IsRemote) {
     Route $ctx
     if ($method -in 'PUT', 'POST' -and $script:LastStatus -ge 200 -and $script:LastStatus -lt 300) {
         $label = Get-WfActivityLabel $method $path $id ($script:LogDetail -eq 'force')
-        if ($label) { Write-Log $who $label $via }
+        if ($label) { Write-Log $who $label }
     }
 }
 
