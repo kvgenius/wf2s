@@ -119,7 +119,6 @@
   <h1>Wreckfest 2 &middot; Server Settings</h1>
   <span style="display:flex; gap:10px; align-items:center; flex-wrap:wrap">
     <span class="muted" id="who" hidden></span>
-    <button id="signout" class="small" hidden>Sign out</button>
     <span class="muted" id="instance" title="The server instance (instances/<name>) this page edits"></span>
     <button id="apply" class="small" disabled title="Push your saved changes to the running server">Apply now</button>
     <button id="srv" class="small" disabled title="Start or stop this instance's server">Start server</button>
@@ -190,7 +189,7 @@
   <div id="tab-activity" hidden>
     <section class="card">
       <h2>Activity</h2>
-      <p class="muted" style="margin-bottom:8px">Who changed what, newest first. People signed in remotely are listed by the name they typed (and the Tailscale account Tailscale reports, when it does). Only the action is kept, never the content, so passwords cannot end up here.</p>
+      <p class="muted" style="margin-bottom:8px">Who changed what, newest first. People who come in over Tailscale are listed by their Tailscale login. Only the action is kept, never the content, so passwords cannot end up here.</p>
       <div class="toolbar"><button type="button" class="small" id="log-refresh">Refresh</button></div>
       <div id="log"></div>
     </section>
@@ -199,29 +198,27 @@
   <div id="tab-remote" hidden>
     <section class="card">
       <h2>Let other people manage this server</h2>
-      <p style="margin-bottom:8px">With remote access on, people you invite can open this same page from their own PC or phone, behind a password, over <b>Tailscale</b> (a private network that needs no router changes). It is for managing the server: the game itself is still joined through your router as before. Setup is in the README (&ldquo;Remote control&rdquo;); the steps below are the parts done on this page.</p>
+      <p style="margin-bottom:8px">With remote access on, the Tailscale accounts you list can open this same page from their own PC or phone, over <b>Tailscale</b> (a private network that needs no router changes). Tailscale tells this page who is asking, so there is no password. It is for managing the server: the game itself is still joined through your router as before. Setup is in the README (&ldquo;Remote control&rdquo;); the steps below are the parts done on this page.</p>
       <div id="rem-status" class="info"></div>
     </section>
     <section class="card">
-      <h2>1. Password</h2>
-      <p class="muted" id="rem-pwstate" style="margin-bottom:8px"></p>
-      <form id="rem-pwform" autocomplete="off" class="toolbar" style="margin-bottom:0">
-        <input type="password" id="rem-pw" placeholder="New remote password (8+ characters)" maxlength="128" autocomplete="new-password" style="flex:1; min-width:240px; max-width:none; width:auto">
-        <button type="submit" id="rem-pwsave" disabled>Set password</button>
-      </form>
-      <p class="muted" style="margin-top:8px">One shared password. Only a scrambled version is kept, on this PC (<code>remote-password.local</code>, never in git). It is not the server password players use. Setting a new one signs everyone out.</p>
+      <h2>1. Who may come in</h2>
+      <textarea id="rem-logins" rows="4" placeholder="one Tailscale login per line, like name@github or name@gmail.com" spellcheck="false" autocomplete="off" style="width:100%; max-width:none; font-family:inherit"></textarea>
+      <p class="muted" style="margin-top:8px">Copy each login exactly as Tailscale shows it (a GitHub account is <code>name@github</code>, with no <code>.com</code>). If a login is turned away, the error on their screen names it. An empty list means nobody. Anyone listed can do everything on this page except what is marked as this PC only: start and stop the server, change its settings and its password.</p>
     </section>
     <section class="card">
-      <h2>2. Tailscale name and switch</h2>
+      <h2>2. This PC's name and the switch</h2>
       <div class="toolbar">
-        <input type="text" id="rem-host" placeholder="this-pc.your-tailnet.ts.net" maxlength="253" style="flex:1; min-width:260px; max-width:none; width:auto">
+        <input type="text" id="rem-host" placeholder="this-pc" maxlength="253" style="flex:1; min-width:200px; max-width:none; width:auto">
         <button type="button" class="small" id="rem-detect">Detect from Tailscale</button>
+        <label class="muted" for="rem-sport">Tailscale port</label>
+        <input type="number" id="rem-sport" min="1" max="65535" style="width:90px">
       </div>
       <div class="toolbar">
         <label style="display:inline-flex; gap:8px; align-items:center; cursor:pointer"><input type="checkbox" id="rem-on"> Remote access is on</label>
         <button type="button" id="rem-save" disabled>Save</button>
       </div>
-      <p class="muted">The name is how people reach this PC; it is saved on this PC only. While this is on, the program also listens on a second, password-protected local port that only Tailscale forwards to.</p>
+      <p class="muted">The machine name is this PC's Tailscale name without the <code>.your-tailnet.ts.net</code> part (<code>kgerp_PC</code> becomes <code>kgerp-pc</code>); requests addressed to any other name are refused. It is saved on this PC only. The Tailscale port is 443 unless something else on this PC already uses it. While this is on, the program also listens on a second local port that only Tailscale forwards to.</p>
     </section>
     <section class="card">
       <h2>3. Share it with Tailscale Serve</h2>
@@ -232,12 +229,6 @@
       </div>
       <div id="rem-serve-err" class="notice" style="margin-top:8px"></div>
       <p class="muted">Address to give people: <code id="rem-url">(set the name above first)</code></p>
-    </section>
-    <section class="card">
-      <h2>4. Limit what invited people can reach</h2>
-      <p class="muted" style="margin-bottom:8px">In Tailscale's admin console (Access controls &rarr; JSON editor), make sure people you invite can reach only this page and nothing else on this PC. This goes in the <code>grants</code> list, next to a rule that lets you reach everything:</p>
-      <pre class="code" id="rem-policy">(needs Tailscale to be running)</pre>
-      <div class="toolbar" style="margin-bottom:0"><button type="button" class="small" id="rem-policy-copy">Copy</button></div>
     </section>
   </div>
 
@@ -328,7 +319,6 @@ function el(tag, props, ...kids) {
 }
 async function api(path, opts) {
   const res = await fetch(path, opts);
-  if (res.status === 401) { location.reload(); throw new Error('Signed out. Reloading to sign in again.'); }   // remote visitors only: the sign-in page comes back
   let data = null; try { data = await res.json(); } catch { /* no body */ }
   if (!res.ok) throw new Error((data && data.error) || res.statusText);
   return data;
@@ -1172,7 +1162,7 @@ async function loadRemote() {
   renderRemote();
 }
 function remoteUrl() {
-  const h = (REMOTE.config.hosts || [])[0]; if (!h) return '';
+  const h = (REMOTE.tailscale && REMOTE.tailscale.dnsName) || (REMOTE.config.hosts || [])[0]; if (!h) return '';
   return 'https://' + h + (REMOTE.config.servePort === 443 ? '' : ':' + REMOTE.config.servePort);
 }
 function renderRemote() {
@@ -1182,38 +1172,33 @@ function renderRemote() {
   else if (!ts.running) lines.push('Tailscale is installed but not connected. Open it and sign in.');
   if (r.listenError) lines.push(r.listenError);
   $('rem-status').replaceChildren(...lines.map(l => el('div', { text: l })));
-  $('rem-pwstate').textContent = r.passwordSet ? 'A remote password is set. Setting another replaces it and signs everyone out.' : 'No remote password yet. Remote access stays closed until you set one.';
+  $('rem-logins').value = (c.allowedLogins || []).join('\n');
   $('rem-host').value = (c.hosts || []).join(', ');
+  $('rem-sport').value = c.servePort;
   $('rem-on').checked = c.enabled;
   $('rem-save').disabled = false;
-  $('rem-pwsave').disabled = $('rem-pw').value.length < 8;
-  $('rem-servestate').textContent = !r.listening ? 'Not available yet: switch remote access on (step 2) with a password set.'
-    : r.serveOn ? 'On: Tailscale forwards ' + (remoteUrl() || 'your Tailscale name') + ' to this page, behind the password.'
-    : 'Off: nobody can reach the password page yet.';
+  $('rem-servestate').textContent = !r.listening ? 'Not available yet: add at least one login and switch remote access on (steps 1 and 2).'
+    : r.serveOn ? 'On: Tailscale forwards ' + (remoteUrl() || 'your Tailscale name') + ' to this page for the logins on your list.'
+    : 'Off: nobody can reach the page yet.';
   $('rem-serve-on').disabled = !r.listening || r.serveOn;
   $('rem-serve-off').disabled = !r.serveOn;
   $('rem-url').textContent = remoteUrl() || '(set the name above first)';
-  const ip = (ts.ips || [])[0];
-  $('rem-policy').textContent = ip
-    ? '{ "src": ["autogroup:shared"], "dst": ["' + ip + '"], "ip": ["tcp:' + c.servePort + '"] }'
-    : '(needs Tailscale to be running)';
 }
 async function saveRemote() {
   try {
-    REMOTE = await send('PUT', '/api/remote', { enabled: $('rem-on').checked, hosts: $('rem-host').value.split(/[,\s]+/).filter(Boolean) });
+    REMOTE = await send('PUT', '/api/remote', {
+      enabled: $('rem-on').checked,
+      allowedLogins: $('rem-logins').value.split(/[\s,;]+/).filter(Boolean),
+      hosts: $('rem-host').value.split(/[,\s]+/).filter(Boolean),
+      servePort: parseInt($('rem-sport').value, 10) || 443,
+    });
     notice('Remote access settings saved.', true); renderRemote();
   } catch (e) { notice(e.message); }
 }
 $('rem-save').addEventListener('click', saveRemote);
 $('rem-detect').addEventListener('click', async () => {
   await loadRemote();
-  if (REMOTE && REMOTE.tailscale.dnsName) $('rem-host').value = REMOTE.tailscale.dnsName; else notice('Tailscale did not report a name. Is it running, with MagicDNS on?');
-});
-$('rem-pw').addEventListener('input', () => { $('rem-pwsave').disabled = $('rem-pw').value.length < 8; });
-$('rem-pwform').addEventListener('submit', async e => {
-  e.preventDefault();
-  try { REMOTE = await send('PUT', '/api/remote/password', { password: $('rem-pw').value }); $('rem-pw').value = ''; notice('Remote password set. Everyone was signed out.', true); renderRemote(); }
-  catch (err) { notice(err.message); }
+  if (REMOTE && REMOTE.tailscale.dnsName) $('rem-host').value = REMOTE.tailscale.dnsName.split('.')[0]; else notice('Tailscale did not report a name. Is it running, with MagicDNS on?');
 });
 async function setServe(on) {
   $('rem-serve-err').textContent = '';
@@ -1224,8 +1209,6 @@ async function setServe(on) {
 }
 $('rem-serve-on').addEventListener('click', () => setServe(true));
 $('rem-serve-off').addEventListener('click', () => setServe(false));
-$('rem-policy-copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('rem-policy').textContent); notice('Copied.', true); } catch { notice('Select the text and copy it.'); } });
-$('signout').addEventListener('click', async () => { try { await send('POST', '/api/logout', {}); } catch { /* reload either way */ } location.reload(); });
 
 // ---- tabs / startup ----
 const TABS = ['rotation', 'cups', 'global', 'password', 'network', 'remote', 'activity'];
@@ -1261,10 +1244,10 @@ async function pollStatus() { try { setStatus((await api('/api/state')).running)
     fill('dl-damage', choices.damage); fill('dl-cars', choices.cars); fill('dl-start', choices.startOrders); fill('dl-collect', choices.collectingOrders);
     fill('dl-flags', ['reverse rule']);
     STEAM = state.steam || null;
-    if (state.viewer && state.viewer.remote) {   // signed in remotely: show who, offer Sign out, hide the host-only tab
+    if (state.viewer && state.viewer.remote) {   // came in over Tailscale: show who, hide the host-only tab
       REMOTE_VIEWER = true;
       document.body.classList.add('remote');
-      $('who').textContent = 'Signed in as ' + state.viewer.name; $('who').hidden = false; $('signout').hidden = false;
+      $('who').textContent = 'Tailscale: ' + state.viewer.name; $('who').hidden = false;
       document.querySelector('#tabs [data-tab="remote"]').hidden = true;
     }
     showBuild(state.build);
