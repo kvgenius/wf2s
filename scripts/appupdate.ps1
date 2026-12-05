@@ -4,8 +4,8 @@
 # release and records it in latest-build.local; the page offers "Update app" when it is newer. The update itself is scripts\self-update.ps1.
 # A copy run from git (it has a .git folder) has no VERSION and is updated with git pull, not by this.
 
-$script:WfAppRepo        = 'gerp93/wf2s'
-$script:WfAppAssetPrefix = 'https://github.com/gerp93/wf2s/releases/download/'
+$script:WfAppRepo        = 'kvgenius/wf2s'
+$script:WfAppAssetPrefix = 'https://github.com/kvgenius/wf2s/releases/download/'
 
 # 'v1.2.3' -> a Version, or $null when it is not a plain X.Y.Z
 function ConvertTo-WfSemver([string]$Text) {
