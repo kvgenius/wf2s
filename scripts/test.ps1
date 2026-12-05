@@ -123,13 +123,18 @@ AppID : 1203190, change number : 2/2, last change : Fri Oct 16 19:19:37 2026
     Write-Host 'App versions and self-update'
     Check 'newer version detected'   { (Test-WfNewerVersion 'v0.0.1' 'v0.0.2') -and (Test-WfNewerVersion 'v0.0.9' 'v0.0.10') -and (Test-WfNewerVersion 'v1.9.9' 'v2.0.0') }
     Check 'same, older and junk are not newer' { -not ((Test-WfNewerVersion 'v1.0.0' 'v1.0.0') -or (Test-WfNewerVersion 'v1.0.1' 'v1.0.0') -or (Test-WfNewerVersion 'dev' 'v1.0.0') -or (Test-WfNewerVersion '' 'v1.0.0') -or (Test-WfNewerVersion 'v1.0.0' 'latest')) }
-    $rel = ConvertFrom-Json '{"tag_name":"v1.2.3","draft":false,"prerelease":false,"published_at":"2026-10-18T00:00:00Z","assets":[{"name":"notes.txt","browser_download_url":"https://x/notes.txt"},{"name":"wf2s-v1.2.3.zip","browser_download_url":"https://github.com/gerp93/wf2s/releases/download/v1.2.3/wf2s-v1.2.3.zip","digest":"sha256:abc"}]}'
+    $rel = ConvertFrom-Json '{"tag_name":"v1.2.3","draft":false,"prerelease":false,"published_at":"2026-10-18T00:00:00Z","assets":[{"name":"notes.txt","browser_download_url":"https://x/notes.txt"},{"name":"wf2s-v1.2.3.zip","browser_download_url":"https://github.com/kvgenius/wf2s/releases/download/v1.2.3/wf2s-v1.2.3.zip","digest":"sha256:abc"}]}'
     Check 'release parsed (tag, zip, digest)' { $i = ConvertFrom-WfRelease $rel; $i.tag -eq 'v1.2.3' -and $i.url -like '*wf2s-v1.2.3.zip' -and $i.digest -eq 'sha256:abc' }
     Check 'draft, pre-release and zip-less releases ignored' {
         $d = ConvertFrom-Json '{"tag_name":"v1.2.3","draft":true,"prerelease":false,"assets":[{"name":"wf2s-v1.2.3.zip","browser_download_url":"u"}]}'
         $p = ConvertFrom-Json '{"tag_name":"v1.2.3","draft":false,"prerelease":true,"assets":[{"name":"wf2s-v1.2.3.zip","browser_download_url":"u"}]}'
         $n = ConvertFrom-Json '{"tag_name":"v1.2.3","draft":false,"prerelease":false,"assets":[]}'
         ($null -eq (ConvertFrom-WfRelease $d)) -and ($null -eq (ConvertFrom-WfRelease $p)) -and ($null -eq (ConvertFrom-WfRelease $n)) }
+    Check 'the update address is the kvgenius release address, in the page code and in self-update.ps1' {
+        $selfText = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'self-update.ps1'))
+        ($script:WfAppAssetPrefix -eq "https://github.com/$($script:WfAppRepo)/releases/download/") -and ($script:WfAppRepo -eq 'kvgenius/wf2s') -and $selfText.Contains("'$($script:WfAppAssetPrefix)'") }
+    Check 'a real release download address is accepted, the old gerp93 one is not' {
+        ('https://github.com/kvgenius/wf2s/releases/download/v0.0.9/wf2s-v0.0.9.zip').StartsWith($script:WfAppAssetPrefix) -and -not ('https://github.com/gerp93/wf2s/releases/download/v0.0.9/wf2s-v0.0.9.zip').StartsWith($script:WfAppAssetPrefix) }
     Check 'a git checkout refuses to self-update' { try { $null = Start-WfAppUpdate $Root 'x' 30180; $false } catch { $_.Exception.Message -match 'git' } }
 
     $selfWork = Join-Path ([IO.Path]::GetTempPath()) "wf2s-selftest-$([guid]::NewGuid().ToString('N'))"

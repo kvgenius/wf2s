@@ -47,7 +47,7 @@ try {
     # 1. Get the zip
     $zip = $ZipPath
     if (-not $zip) {
-        if (-not $Url.StartsWith('https://github.com/gerp93/wf2s/releases/download/')) { throw 'Refusing to download from an address that is not a release file of this project.' }
+        if (-not $Url.StartsWith('https://github.com/kvgenius/wf2s/releases/download/')) { throw 'Refusing to download from an address that is not a release file of this project.' }
         Status 'running' 'Downloading the new version...'
         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
         $zip = Join-Path $work 'app.zip'
